@@ -1,10 +1,10 @@
-# DICE · Adaptive KGQA Routing
+# Adaptive KGQA Routing
 
-DICE studies whether complementary Knowledge Graph Question Answering (KGQA) workflows can improve answer quality at a practical inference cost. The immediate experiment measures oracle headroom on a controlled Freebase workflow portfolio.
+AKR studies whether complementary Knowledge Graph Question Answering (KGQA) workflows can improve answer quality at a practical inference cost. The immediate experiment measures oracle headroom on a controlled Freebase workflow portfolio.
 
 ## Motivation and routing decision
 
-[RouterKGQA](https://aclanthology.org/2026.aacl-long.87/) predicts a main reasoning path and constraints with a specialized model. It checks the main path for reachability in the graph and invokes a general model for path repair when the check fails. Answer filtering runs after this decision. Appendix H documents reachable paths that yield incorrect answers and errors in applying constraints.
+[RouterKGQA](https://aclanthology.org/2026.aacl-long.87/) predicts a main reasoning path and constraints with a specialized model. It checks the main path for reachability in the graph and invokes a general model for path repair when the check fails. Answer filtering runs after this decision. Its appendix H documents reachable paths that yield incorrect answers and errors in applying constraints.
 
 The proposed reachability-aware evaluation starts from the same initial path and deterministic reachability check. Unreachable paths follow the reference repair branch. Reachable paths enter the proposed adaptive decision: keep the reference answer or escalate to an alternative workflow. The decision can use the question, initial path, constraints and available graph evidence. Gold answers and the outputs of unexecuted alternatives are reserved for offline supervision and evaluation.
 
