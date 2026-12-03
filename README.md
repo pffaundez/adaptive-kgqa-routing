@@ -1,69 +1,43 @@
-# Adaptive Pre-Execution Routing of Heterogeneous Workflows for Cost-Aware Knowledge Graph Question Answering
+# DICE · Adaptive KGQA Routing
 
-This project studies adaptive pre-execution routing among heterogeneous Knowledge Graph Question Answering (KGQA) workflows. Rather than applying one fixed reasoning strategy to every question, the proposed router selects the most suitable workflow using only information available before candidate execution. We construct a full-information KGQA workflow selection benchmark by running a controlled portfolio of workflows on each query and recording their answer quality, computational cost, and execution status. The central hypothesis is that query-dependent workflow complementarity can improve the quality–cost trade-off over fixed-workflow and cost-insensitive routing baselines.
+DICE studies whether complementary Knowledge Graph Question Answering (KGQA) workflows can improve answer quality at a practical inference cost. The immediate experiment measures oracle headroom on a controlled Freebase workflow portfolio.
 
-## Research question
+## Motivation and routing decision
 
-Can a router predict, before executing the candidates, which KGQA workflow offers the best quality-cost trade-off for each query?
+[RouterKGQA](https://aclanthology.org/2026.aacl-long.87/) predicts a main reasoning path and constraints with a specialized model. It checks the main path for reachability in the graph and invokes a general model for path repair when the check fails. Answer filtering runs after this decision. Appendix H documents reachable paths that yield incorrect answers and errors in applying constraints.
 
-For a query \(q\) and a workflow portfolio \(\mathcal W\), the initial decision rule is:
+The proposed reachability-aware evaluation starts from the same initial path and deterministic reachability check. Unreachable paths follow the reference repair branch. Reachable paths enter the proposed adaptive decision: keep the reference answer or escalate to an alternative workflow. The decision can use the question, initial path, constraints and available graph evidence. Gold answers and the outputs of unexecuted alternatives are reserved for offline supervision and evaluation.
 
-\[
-\hat w(q;\lambda)=\arg\max_{w\in\mathcal W}
-\left[\widehat Q(q,w)-\lambda\widehat C(q,w)\right],
-\]
+A binary gate paired with a fixed fallback chosen on validation is the first learned baseline. A question–path verifier can score the risk of answer error. Direct selection among alternatives or a second-stage selector can be evaluated if the portfolio oracle shows additional headroom over the single-fallback oracle. The verifier architecture and model size remain open. The original pre-execution policy is a separate comparison that selects a workflow before generating the initial path, using only information available at that earlier decision point.
 
-where \(\widehat Q\) and \(\widehat C\) are pre-execution predictions of answer quality and execution cost. Expressive adequacy and semantic-failure risk may later be evaluated as auxiliary signals, but are not assumed to be required components.
+## Phase A0 · Oracle headroom
 
-## Experimental principle
+The planned pilot uses 600 training questions, with 200 each from WebQuestionsSP, ComplexWebQuestions and GrailQA, and four candidate workflows:
 
-Training and validation use a counterfactual outcome table produced by executing every candidate workflow on every query. At test time, the router observes only pre-execution features, selects one workflow, and executes only that workflow. The full test outcome table is used afterward solely to calculate oracles and regret.
+| Workflow | Reasoning strategy |
+| --- | --- |
+| W1 | Direct execution |
+| W2 | Graph-constrained reasoning |
+| W3 | Compositional logical-form execution |
+| W4 | Bounded execution-informed verification and repair |
 
-## Initial Dataset (Freebase for consistency)
+The controlled portfolio shares a Freebase snapshot, automatic entity-linking inputs, a frozen Qwen2.5-14B-Instruct backbone and a common logical-form executor. Audit the Freebase snapshot and entity-linking coverage before collecting outcomes. Report the datasets separately and group ComplexWebQuestions examples by source seed when splitting. Cross-KG evaluation is deferred.
 
-- **WebQuestionsSP:** simpler natural-language Freebase questions and a test of whether expensive workflows can be avoided.
-- **ComplexWebQuestions:** compositional questions, using a seed-safe revised split.
-- **GrailQA:** i.i.d., compositional, and zero-shot schema generalization.
-- **KQA Pro:** optional cross-KG and expressive-adequacy validation after the controlled Freebase experiment.
+Run each portfolio workflow on each selected question to build the **workflow performance matrix**. Record answer quality, total input and output tokens across all calls, and execution status for each run. Record initial reachability once per question under the reference pipeline and keep that assignment fixed across comparisons.
 
-## Candidate baseline families
+- **Portfolio headroom:** compare retrospective quality, cost-adjusted utility and budget-constrained oracles against the best fixed workflow. Report workflow disagreement and exclusive wins.
+- **Reachable questions:** compare the reference answer against an oracle that can keep it or escalate to one fixed fallback, then against an oracle that can choose across the portfolio. The first gap estimates selective-escalation headroom. The second isolates the additional value of choosing among alternatives.
+- **Unreachable questions:** report repair performance and any alternative-workflow headroom as a diagnostic. In the proposed adaptive policy, these questions still use the reference repair branch.
+- **All questions:** report the gain of the reachable-only intervention over the reachability-only reference, including initial execution, verification and any additional workflow cost. A separate unrestricted portfolio oracle measures complementarity across the whole sample.
 
-- fixed policies: cheapest, best-average, strongest, and full workflow;
-- non-learned policies: random, query-complexity, entity-linking-confidence, and reachability routing;
-- learned policies: direct workflow classification, independent quality prediction, cost-aware quality prediction, and pairwise ranking;
-- reproducible KGQA methods representing efficient collaboration, graph-constrained reasoning, adaptive planning, and semantic parsing;
-- ablations of cost, query features, KG features, and auxiliary signals.
+## Metrics
 
-## Oracles
-
-- **Quality oracle:** best observed workflow per query, ignoring cost.
-- **Utility oracle:** best observed workflow according to quality minus normalized cost.
-- **Budget-constrained oracle:** best observed workflow satisfying a fixed budget.
-
-Oracles are retrospective analysis tools, not deployable baselines.
-
-## Primary evaluation dimensions
-
-- answer quality: dataset-official metric, Answer F1, Exact Match, Hits@1, or execution accuracy as applicable;
-- execution cost: LLM calls, tokens, monetary cost, latency, and KG operations;
-- routing: end-to-end utility, oracle regret, oracle recovery, and the cost-quality frontier;
-- prediction: quality/cost error, ranking correlation, and calibration.
-
-See [docs/experimental-design.md](docs/experimental-design.md) for the working protocol.
-
-## Repository layout
-
-```text
-adaptive-kgqa-routing/
-├── configs/       # Versioned experiment configurations
-├── data/          # Local datasets and generated outcomes (not committed)
-├── docs/          # Research protocol and design decisions
-├── scripts/       # Reproducible data and experiment entry points
-├── src/           # Python package
-└── tests/         # Unit and integration tests
-```
+- **Answer quality:** score executed answer sets against gold using Answer F1, alongside each dataset's official metric where applicable. Answer-set agreement is evidence about the result on this graph snapshot. Logical-form or constraint annotations can support a separate semantic audit when available.
+- **Verifier diagnostics:** on reachable questions, treat Answer F1 below 1 as the positive class for answer-set error. Report precision–recall AUC and error recall at the chosen escalation rate, alongside false escalations. Calibrate thresholds on validation data. Detecting an error and finding a better fallback are distinct outcomes.
+- **End-to-end:** report final Answer F1, escalation rate, total tokens and latency, the quality–cost frontier, and paired bootstrap intervals for gains over the reference. Charge initial work once and include the actual cost of verification and any extra execution. Use held-out outcomes retrospectively to compute oracle gaps.
 
 ## Status
 
-Early research scaffold. The workflow portfolio, KG snapshot, and final router architecture remain open experimental decisions.
+The repository contains the research scaffold and protocol. Phase A0 is the current documented milestone. This repository does not yet include pilot outcomes or a trained adaptive verifier.
 
+See the [original pre-execution protocol](docs/experimental-design.md) and the [pilot decisions](https://github.com/pffaundez/adaptive-kgqa-routing/blob/51e76952d524fa62dc90334dc5cbc7c17b42f8be/docs/decisions.md) for additional detail.
